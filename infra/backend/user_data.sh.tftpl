@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# CEPM backend provisioning. Runs once on first boot (cloud-init).
+# Terraform substitutes ${...} placeholders before this reaches the instance.
+set -euxo pipefail
+exec > >(tee -a /var/log/cepm-userdata.log) 2>&1
+
+REGION="${aws_region}"
+ARTIFACT_BUCKET="${artifact_bucket}"
+ARTIFACT_KEY="${artifact_key}"
+BACKUP_BUCKET="${backup_bucket}"
+JWT_PARAM="${jwt_param}"
+ORIGIN_PARAM="${origin_param}"
+
+APP_DIR=/opt/cepm
+SERVER_DIR=$APP_DIR/server
+APP_USER=ec2-user
+
+# --- 1. System packages + build tools (better-sqlite3 compiles natively) ---
+dnf update -y
+dnf install -y gcc-c++ make python3 tar gzip unzip nginx sqlite
+
+# Node.js 20 LTS
+curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
+dnf install -y nodejs
+
+# AWS CLI v2 (not preinstalled on AL2023)
+if ! command -v aws >/dev/null 2>&1; then
+  curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+  unzip -q /tmp/awscliv2.zip -d /tmp
+  /tmp/aws/install
+fi
+
+# --- 2. Fetch app code from the artifact bucket ---
+mkdir -p $SERVER_DIR
+aws s3 cp "s3://$ARTIFACT_BUCKET/$ARTIFACT_KEY" /tmp/server.zip --region "$REGION"
+unzip -o /tmp/server.zip -d $SERVER_DIR
+chown -R $APP_USER:$APP_USER $APP_DIR
+
+# --- 3. Install production dependencies ---
+sudo -u $APP_USER bash -lc "cd $SERVER_DIR && npm install --omit=dev"
+
+# --- 4. Secrets -> .env ---
+JWT_SECRET=$(aws ssm get-parameter --name "$JWT_PARAM" --with-decryption --query 'Parameter.Value' --output text --region "$REGION")
+ORIGIN_SECRET=$(aws ssm get-parameter --name "$ORIGIN_PARAM" --with-decryption --query 'Parameter.Value' --output text --region "$REGION")
+
+cat > $SERVER_DIR/.env <<ENVEOF
+SERVER_PORT=5000
+JWT_SECRET=$JWT_SECRET
+DATABASE_PATH=$SERVER_DIR/database/app.db
+UPLOAD_DIR=$SERVER_DIR/uploads
+MAX_UPLOAD_MB=10
+ENVEOF
+chown $APP_USER:$APP_USER $SERVER_DIR/.env
+chmod 600 $SERVER_DIR/.env
+
+# --- 5. Seed the database once (creates schema + default admin/admin123) ---
+if [ ! -f $APP_DIR/.seeded ]; then
+  sudo -u $APP_USER bash -lc "cd $SERVER_DIR && npm run seed"
+  touch $APP_DIR/.seeded
+fi
+chown -R $APP_USER:$APP_USER $SERVER_DIR/database $SERVER_DIR/uploads 2>/dev/null || true
+
+# --- 6. systemd service (auto-restart + start on boot) ---
+cat > /etc/systemd/system/cepm.service <<SVCEOF
+[Unit]
+Description=CEPM API
+After=network.target
+
+[Service]
+Type=simple
+User=$APP_USER
+WorkingDirectory=$SERVER_DIR
+EnvironmentFile=$SERVER_DIR/.env
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+SVCEOF
+
+systemctl daemon-reload
+systemctl enable --now cepm
+
+# --- 7. nginx reverse proxy; rejects any request missing the CloudFront secret ---
+rm -f /etc/nginx/conf.d/default.conf
+cat > /etc/nginx/conf.d/cepm.conf <<NGINXEOF
+server {
+    listen 80 default_server;
+    server_name _;
+    client_max_body_size 15m;
+
+    if (\$http_x_origin_secret != "$ORIGIN_SECRET") { return 403; }
+
+    location / {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINXEOF
+
+nginx -t
+systemctl enable --now nginx
+systemctl restart nginx
+
+# --- 8. Nightly backup (SQLite .backup is WAL-safe) + uploads tarball ---
+cat > /usr/local/bin/cepm-backup.sh <<'BACKUPEOF'
+#!/usr/bin/env bash
+set -euo pipefail
+REGION="__REGION__"
+BACKUP_BUCKET="__BACKUP_BUCKET__"
+SERVER_DIR="__SERVER_DIR__"
+STAMP=$(date +%Y%m%d-%H%M%S)
+TMP=$(mktemp -d)
+sqlite3 "$SERVER_DIR/database/app.db" ".backup '$TMP/app-$STAMP.db'"
+gzip "$TMP/app-$STAMP.db"
+aws s3 cp "$TMP/app-$STAMP.db.gz" "s3://$BACKUP_BUCKET/backups/db/" --region "$REGION"
+tar -czf "$TMP/uploads-$STAMP.tar.gz" -C "$SERVER_DIR" uploads
+aws s3 cp "$TMP/uploads-$STAMP.tar.gz" "s3://$BACKUP_BUCKET/backups/uploads/" --region "$REGION"
+rm -rf "$TMP"
+BACKUPEOF
+
+# Inject the concrete values into the (quoted-heredoc) backup script.
+sed -i "s|__REGION__|$REGION|; s|__BACKUP_BUCKET__|$BACKUP_BUCKET|; s|__SERVER_DIR__|$SERVER_DIR|" /usr/local/bin/cepm-backup.sh
+chmod +x /usr/local/bin/cepm-backup.sh
+
+cat > /etc/cron.d/cepm-backup <<CRONEOF
+30 2 * * * root /usr/local/bin/cepm-backup.sh >> /var/log/cepm-backup.log 2>&1
+CRONEOF
+
+echo "CEPM provisioning complete."

@@ -1,0 +1,13 @@
+# Backend-stack settings. Copy to terraform.tfvars (the deploy scripts write it
+# for you). aws_region / project_name / environment come from ../common.tfvars.
+
+instance_type = "t3.small"
+
+# SSH is OFF by default — manage the instance via AWS SSM Session Manager.
+enable_ssh = false
+ssh_cidr   = "" # e.g. "203.0.113.4/32" when enable_ssh = true
+
+# Optional:
+# root_volume_gb        = 20
+# backup_retention_days = 30
+# tags                  = { Owner = "you@example.com" }

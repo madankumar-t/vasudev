@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(node src/index.js)",
+      "Bash(cd \"d:/Users/kumar.madan/code/vasudev\")",
+      "Bash(curl -s -X POST http://localhost:5000/api/auth/login -H \"Content-Type: application/json\" -d '{\"username\":\"readonly\",\"password\":\"readonly123\"}')",
+      "Bash(curl -s -X POST http://localhost:5000/api/auth/login -H \"Content-Type: application/json\" -d '{\"username\":\"accountant\",\"password\":\"accountant123\"}')",
+      "Bash(node -e ' *)",
+      "Bash(cd \"d:/Users/kumar.madan/code/vasudev\" && npm run seed 2>&1 | tail -2 && rm -f server/uploads/expenses/test-*.png)",
+      "Bash(curl -s http://localhost:5000/api/health)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173/)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173/api/health)",
+      "PowerShell(Get-NetTCPConnection -State Listen -LocalPort 5000,5173,5174 -ErrorAction SilentlyContinue | Select-Object LocalPort, OwningProcess | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; \"{0} -> PID {1} \\({2}\\)\" -f $_.LocalPort, $_.OwningProcess, $p.ProcessName })",
+      "Bash(curl -s -o /dev/null -w \"client 5173 -> %{http_code}\\\\n\" http://localhost:5173/)",
+      "Bash(curl -s -o /dev/null -w \"proxy /api -> %{http_code}\\\\n\" http://localhost:5173/api/health)",
+      "Bash(terraform version *)",
+      "Bash(terraform fmt *)",
+      "Bash(echo \"fmt exit: $?\")",
+      "PowerShell($tf = Get-Command terraform -ErrorAction SilentlyContinue; if \\($tf\\) { terraform -chdir=\"d:\\\\Users\\\\kumar.madan\\\\code\\\\vasudev\\\\infra\" fmt -check -recursive; \"fmt:$LASTEXITCODE\" } else { \"terraform not installed\" }; $aws = Get-Command aws -ErrorAction SilentlyContinue; if \\($aws\\) { \"aws present\" } else { \"aws not installed\" }; $node = Get-Command node -ErrorAction SilentlyContinue; if \\($node\\) { node --version } else { \"node not installed\" })",
+      "PowerShell($ErrorActionPreference='Stop'; $tokens=$null; $errs=$null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"d:\\\\Users\\\\kumar.madan\\\\code\\\\vasudev\\\\deploy.ps1\",[ref]$tokens,[ref]$errs\\) | Out-Null; if \\($errs.Count -eq 0\\) { \"deploy.ps1: no parse errors\" } else { $errs | ForEach-Object { \"{0}: {1}\" -f $_.Extent.StartLineNumber, $_.Message } })",
+      "Bash(bash -n /d/Users/kumar.madan/code/vasudev/deploy.sh)",
+      "Bash(chmod +x /d/Users/kumar.madan/code/vasudev/deploy.sh)",
+      "Bash(rm -f versions.tf variables.tf main.tf secrets.tf iam.tf s3.tf ec2.tf cloudfront.tf outputs.tf user_data.sh.tftpl terraform.tfvars.example)",
+      "Read(//d/d/Users/kumar.madan/code/vasudev/**)",
+      "Bash(bash -n deploy.sh)",
+      "PowerShell($tokens=$null; $errs=$null; [System.Management.Automation.Language.Parser]::ParseFile\\(\"d:\\\\Users\\\\kumar.madan\\\\code\\\\vasudev\\\\deploy.ps1\",[ref]$tokens,[ref]$errs\\) | Out-Null; if \\($errs.Count -eq 0\\) { \"deploy.ps1: no parse errors\" } else { $errs | ForEach-Object { \"{0}: {1}\" -f $_.Extent.StartLineNumber, $_.Message } })",
+      "PowerShell($root='d:\\\\Users\\\\kumar.madan\\\\code\\\\vasudev'; foreach\\($t in @\\('node_modules','client\\\\node_modules','server\\\\node_modules','client\\\\dist'\\)\\){ $p=Join-Path $root $t; if\\(Test-Path $p\\){ Remove-Item -LiteralPath $p -Recurse -Force; \"removed: $t\" } }; \"done\")",
+      "PowerShell($root='d:\\\\Users\\\\kumar.madan\\\\code\\\\vasudev'; $cnm=Join-Path $root 'client\\\\node_modules'; if\\(Test-Path $cnm\\){ \"client\\\\node_modules still present\"; \\(Get-ChildItem $cnm -Recurse -File -ErrorAction SilentlyContinue | Measure-Object\\).Count.ToString\\(\\) + ' files remain' } else { \"client\\\\node_modules fully gone\" }; \"--- node/esbuild processes ---\"; Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match 'node|esbuild|vite' } | Select-Object Id,ProcessName,Path | Format-Table -AutoSize | Out-String)"
+    ],
+    "additionalDirectories": [
+      "D:\\Users\\kumar.madan\\code\\vasudev\\server\\uploads\\expenses"
+    ]
+  }
+}

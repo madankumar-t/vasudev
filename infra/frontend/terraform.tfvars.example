@@ -1,0 +1,5 @@
+# Frontend-stack settings. Usually you don't need this file — the defaults are
+# fine and aws_region / project_name / environment come from ../common.tfvars.
+
+# cloudfront_price_class = "PriceClass_100"
+# tags                   = { Owner = "you@example.com" }

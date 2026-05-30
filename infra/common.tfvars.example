@@ -1,0 +1,7 @@
+# Shared settings passed to BOTH stacks via -var-file=../common.tfvars.
+# Copy to common.tfvars (the deploy scripts write it for you).
+# These three MUST be identical for the backend and frontend stacks.
+
+aws_region   = "us-east-1"
+project_name = "cepm"
+environment  = "prod"
